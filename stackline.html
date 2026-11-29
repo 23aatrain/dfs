@@ -186,6 +186,7 @@ body::before{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;bac
   <section class="past" id="past" aria-label="Past weeks"></section>
   <footer>
     <span>Entered StackLine lineups, scored live with FanDuel NFL scoring from ESPN box scores every 30 seconds. MVP counts 1.5x on single-game slates.</span>
+    <span>Once games start, each lineup's projected finish is its points so far plus each player's pregame projection for the part of his game still to play.</span>
     <span>Scores are close to FanDuel's but can differ slightly: 2-point conversions and blocked kicks aren't counted, and defense points allowed use the final score.</span>
     <span>The tick mark on each bar is the contest's cash line (the min-cash score), when it's known.</span>
     <span>For entertainment, not betting advice. Play only what you can afford to lose.</span>
@@ -336,6 +337,8 @@ async function loadNFL(dates) {
 const gameOf = team => NFL.byTeam[tm(team)] || null;
 // Share of the game played (0-1) for pace.
 const played = g => g && g.state === 'in' && g.period ? Math.min(1, ((Math.min(g.period, 4) - 1) * 15 + (15 - (g.clock || 0) / 60)) / 60) : null;
+// Share of a player's game still to play: all of it before kickoff, none once final.
+const remaining = p => p.state === 'post' ? 0 : p.state === 'pre' ? 1 : 1 - (played(p.g) ?? 0.5);
 
 // FanDuel NFL scoring.
 function fdPlayer(P) {
@@ -427,7 +430,10 @@ function render() {
     const total = Math.round(ps.reduce((a, p) => a + p.pts, 0) * 100) / 100;
     const left = ps.filter(p => p.state === 'pre').length, live = ps.filter(p => p.state === 'in').length;
     const pj = ps.filter(p => !isNaN(p.proj)), proj = Math.round(pj.reduce((a, p) => a + p.proj, 0) * 100) / 100;
-    return Object.assign(L, { ps, total, left, live, proj, hasProj: pj.length > 0, done: ps.every(p => p.state === 'post') });
+    // Live projection: points so far plus the pregame projection for the share of his game still to play.
+    ps.forEach(p => { p.lp = Math.round((p.pts + (isNaN(p.proj) ? 0 : p.proj * remaining(p))) * 100) / 100; });
+    const lproj = Math.round(ps.reduce((a, p) => a + p.lp, 0) * 100) / 100, started = ps.some(p => p.state !== 'pre');
+    return Object.assign(L, { ps, total, left, live, proj, lproj, started, hasProj: pj.length > 0, done: ps.every(p => p.state === 'post') });
   }).sort((a, b) => b.total - a.total || b.live - a.live);
 
   const fees = Ls.reduce((a, L) => a + (L.fee || 0) * (L.entries || 1), 0);
@@ -451,7 +457,8 @@ function render() {
     if (L.grade) hd.append(h('span', 'court on', 'Grade ' + L.grade));
     const pr = h('div', 'price');
     pr.append(h('span', 'odds', L.total.toFixed(2)), h('small', null, 'FanDuel pts'));
-    if (L.hasProj) pr.append(h('small', null, 'Proj ' + L.proj.toFixed(2)));
+    if (L.hasProj) pr.append(h('small', 'lproj', L.started && !L.done ? 'Proj finish ' + L.lproj.toFixed(2) + ' (pre ' + L.proj.toFixed(2) + ')' : 'Proj ' + L.proj.toFixed(2)));
+    if (L.hasProj && L.started && !L.done && !isNaN(L.cash)) pr.append(h('small', null, 'Proj ' + (L.lproj >= L.cash ? '+' : '') + (L.lproj - L.cash).toFixed(2) + ' vs cash'));
     if (!isNaN(L.cash)) pr.append(h('small', 'worst', (L.total >= L.cash ? '+' : '') + (L.total - L.cash).toFixed(2) + ' vs cash ' + L.cash));
     const tr = h('div', 'track');
     if (!isNaN(L.cash)) {
@@ -468,7 +475,7 @@ function render() {
       const who = h('span', 'who'); who.append(h('b', null, p.name), h('span', 'tmn', ' ' + p.team));
       const inj = NFL.injury[norm(p.name)]; if (inj && !/active/i.test(inj.status)) who.append(h('span', 'pf out', inj.status));
       const sub = p.state === 'pre' ? (p.g ? new Date(p.g.date).toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' }) : 'No game found') : (p.line || 'No stats yet') + (p.state === 'in' ? ' · ' + p.g.detail : '');
-      who.append(h('span', 'sub', sub + (isNaN(p.proj) ? '' : ' · Proj ' + p.proj.toFixed(1))));
+      who.append(h('span', 'sub', sub + (isNaN(p.proj) ? '' : p.state === 'in' ? ' · Proj ' + p.proj.toFixed(1) + ' · finish ' + p.lp.toFixed(1) : ' · Proj ' + p.proj.toFixed(1))));
       li.append(who, h('span', 'pts', p.state === 'pre' ? '–' : p.pts.toFixed(2)));
       tb.append(li);
     });
