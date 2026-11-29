@@ -141,6 +141,12 @@ footer{color:var(--muted);font-size:13px;display:flex;flex-direction:column;gap:
 .dates button{font:700 14px/1 var(--cond);letter-spacing:.05em;text-transform:uppercase;min-height:36px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--muted);cursor:pointer}
 .dates button[aria-pressed="true"]{background:var(--fg);color:var(--bg);border-color:var(--fg)}
 .dates button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.find{display:flex;flex-direction:column;gap:6px;margin-top:12px}
+.find input{font:inherit;font-size:16px;width:100%;box-sizing:border-box;min-height:44px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:var(--surface);color:var(--fg)}
+.find input:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.find small{color:var(--muted);font-size:14px}
+.find small:empty{display:none}
+.roster li.hit{background:var(--chip);border-radius:8px;box-shadow:inset 3px 0 0 var(--accent)}
 .roster{list-style:none;margin:4px 0 0;padding:0;display:flex;flex-direction:column}
 .roster li{display:grid;grid-template-columns:48px 1fr auto;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line)}
 .roster li:first-child{border-top:0}
@@ -180,6 +186,7 @@ body::before{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;bac
     <h1 id="title">Lineups</h1>
     <div class="meta" id="meta"></div>
     <div class="dates" id="dates" role="group" aria-label="Slate date"></div>
+    <div class="find"><input id="q" type="search" placeholder="Search a player to see his lineups" aria-label="Search lineups by player" autocomplete="off" enterkeyhint="search"><small id="qn" aria-live="polite"></small></div>
     <p id="status">Loading…</p>
   </header>
   <div class="slips" id="slips"></div>
@@ -371,7 +378,7 @@ const PUB = "https://docs.google.com/spreadsheets/d/e/2PACX-1vRFDjXnJ_DHrTGWyx9-
 const LINEUPS_URL = PUB + "?gid=2001&single=true&output=csv";
 const SLOT_ORDER = ['MVP', 'QB', 'RB', 'WR', 'TE', 'FLEX', 'K', 'D', 'DEF', 'DST'];
 
-let rows = null, feedErr = false, showDate = null;
+let rows = null, feedErr = false, showDate = null, query = '';
 const openSet = new Set();
 
 async function loadLineups() {
@@ -447,7 +454,17 @@ function render() {
   if (NFL.err) { $('status').textContent = "Couldn't reach ESPN just now" + (NFL.last ? '; showing ' + tET(NFL.last) : '') + '. Retrying.'; $('status').className = 'warn'; }
   else { $('status').textContent = (anyLive ? 'Live' : Ls.every(L => L.done) ? 'All games final' : 'Waiting for kickoff') + (NFL.last ? ' · updated ' + tET(NFL.last) : ''); $('status').className = ''; }
 
+  // Player search: show only lineups with a matching player, and say how many lineups and entries each match is in.
+  const hitOf = p => query && norm(p.name).includes(query);
+  const qn = $('qn'); qn.textContent = '';
+  if (query) {
+    const by = new Map();
+    Ls.forEach(L => L.ps.filter(hitOf).forEach(p => { const k = p.name + '|' + p.team; const o = by.get(k) || { name: p.name, team: p.team, n: 0, e: 0 }; o.n++; o.e += L.entries || 1; by.set(k, o); }));
+    const tot = Ls.reduce((a, L) => a + 1, 0);
+    qn.textContent = by.size ? [...by.values()].sort((a, b) => b.n - a.n).map(o => o.name + ' (' + o.team + '): ' + o.n + ' of ' + tot + ' lineups' + (o.e !== o.n ? ', ' + o.e + ' entries' : '')).join(' · ') : 'No lineups on this slate have a player matching that name.';
+  }
   Ls.forEach((L, i) => {
+    if (query && !L.ps.some(hitOf)) return;
     const a = h('article', 'slip lu' + (L.live ? ' live' : '') + (L.done && !isNaN(L.cash) ? (L.total >= L.cash ? ' win' : ' loss') : '')); a.dataset.key = L.key;
     const gm = h('div', 'game');
     gm.append(h('span', null, (L.slate ? L.slate + ' · ' : '') + L.contest), h('span', 'clock' + (L.live ? ' live' : ''), L.live ? L.live + ' playing' : L.left ? L.left + ' yet to play' : L.done ? 'Final' : ''));
@@ -470,7 +487,7 @@ function render() {
     const ps = [...L.ps].sort((x, y) => (SLOT_ORDER.indexOf(x.slot) + 1 || 99) - (SLOT_ORDER.indexOf(y.slot) + 1 || 99));
     const tb = h('ul', 'roster');
     ps.forEach(p => {
-      const li = h('li', p.state === 'in' ? 'on' : p.state === 'post' ? 'done' : '');
+      const li = h('li', (p.state === 'in' ? 'on' : p.state === 'post' ? 'done' : '') + (hitOf(p) ? ' hit' : ''));
       li.append(h('span', 'slot' + (p.slot === 'MVP' ? ' mvp' : ''), p.slot || '–'));
       const who = h('span', 'who'); who.append(h('b', null, p.name), h('span', 'tmn', ' ' + p.team));
       const inj = NFL.injury[norm(p.name)]; if (inj && !/active/i.test(inj.status)) who.append(h('span', 'pf out', inj.status));
@@ -480,8 +497,9 @@ function render() {
       tb.append(li);
     });
     const det = h('details', 'whymore');
-    if (openSet.has(L.key) || i === 0) det.open = !openSet.has('x' + L.key);
-    det.addEventListener('toggle', () => { if (det.open) { openSet.add(L.key); openSet.delete('x' + L.key); } else { openSet.delete(L.key); openSet.add('x' + L.key); } });
+    if (query) det.open = true;
+    else if (openSet.has(L.key) || i === 0) det.open = !openSet.has('x' + L.key);
+    det.addEventListener('toggle', () => { if (query) return; if (det.open) { openSet.add(L.key); openSet.delete('x' + L.key); } else { openSet.delete(L.key); openSet.add('x' + L.key); } });
     det.append(h('summary', null, 'Players (' + ps.length + ')'), tb);
     a.append(gm, hd, pr, tr, det);
     box.append(a);
@@ -494,6 +512,7 @@ async function tick() {
   render();
 }
 async function start() {
+  $('q').addEventListener('input', e => { query = norm(e.target.value); render(); });
   await loadLineups(); render(); await tick();
   setInterval(tick, 30000);
   setInterval(async () => { await loadLineups(); render(); }, 120000);
