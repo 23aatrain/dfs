@@ -351,6 +351,8 @@ const remaining = p => p.state === 'post' ? 0 : p.state === 'pre' ? 1 : 1 - (pla
 function fdPlayer(P) {
   if (!P) return 0;
   let s = P.pass.yds * .04 + P.pass.td * 4 - P.pass.int + P.rush.yds * .1 + P.rush.td * 6 + P.rec.rec * .5 + P.rec.yds * .1 + P.rec.td * 6 - P.fum * 2 + P.retTD * 6;
+  // FanDuel yardage bonuses (since 2024): +3 each for 300+ passing, 100+ rushing, 100+ receiving yards.
+  s += (P.pass.yds >= 300 ? 3 : 0) + (P.rush.yds >= 100 ? 3 : 0) + (P.rec.yds >= 100 ? 3 : 0);
   if (P.fg.length || P.xp) s += P.fg.reduce((a, d) => a + (d >= 50 ? 5 : d >= 40 ? 4 : 3), 0) + ((P.fgMade || 0) - P.fg.length) * 3 + P.xp;
   return Math.round(s * 100) / 100;
 }
