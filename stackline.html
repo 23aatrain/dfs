@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>StackLine Live</title>
+<title>NFL Live</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@600;700&display=swap">
@@ -181,8 +181,8 @@ body::before{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;bac
 <body>
 <div class="wrap">
   <header>
-    <nav class="switch" aria-label="Sport"><a href="index.html">DFS home</a><a href="stackline.html" aria-current="page">StackLine (NFL)</a><a href="golf.html">Golf</a><a href="https://23aatrain.github.io/atrains-games/">Games</a></nav>
-    <span class="eyebrow"><span class="dot" id="dot"></span>StackLine · FanDuel NFL · live</span>
+    <nav class="switch" aria-label="Sport"><a href="index.html">DFS home</a><a href="stackline.html" aria-current="page">NFL</a><a href="golf.html">Golf</a><a href="https://23aatrain.github.io/atrains-games/">Games</a></nav>
+    <span class="eyebrow"><span class="dot" id="dot"></span>NFL · FanDuel · live</span>
     <h1 id="title">Lineups</h1>
     <div class="meta" id="meta"></div>
     <div class="dates" id="dates" role="group" aria-label="Slate date"></div>
@@ -192,7 +192,7 @@ body::before{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;bac
   <div class="slips" id="slips"></div>
   <section class="past" id="past" aria-label="Past weeks"></section>
   <footer>
-    <span>Entered StackLine lineups, scored live with FanDuel NFL scoring from ESPN box scores every 30 seconds. MVP counts 1.5x on single-game slates.</span>
+    <span>Entered NFL lineups, scored live with FanDuel NFL scoring from ESPN box scores every 30 seconds. MVP counts 1.5x on single-game slates.</span>
     <span>Once games start, each lineup's projected finish is its points so far plus each player's pregame projection for the part of his game still to play.</span>
     <span>Scores are close to FanDuel's but can differ slightly: 2-point conversions and blocked kicks aren't counted, and defense points allowed use the final score.</span>
     <span>The tick mark on each bar is the contest's cash line (the min-cash score), when it's known.</span>
@@ -425,7 +425,7 @@ function render() {
   const box = $('slips'), meta = $('meta'); const before = flipFirst(box); box.textContent = ''; meta.textContent = '';
   if (!rows) { $('status').textContent = feedErr ? "Couldn't load the lineups. Retrying." : 'Loading lineups…'; $('status').className = feedErr ? 'warn' : ''; return; }
   const ds = dates();
-  if (!ds.length) { $('status').textContent = 'No lineups entered yet. Entered StackLine lineups show up here with live FanDuel scoring.'; $('status').className = ''; return; }
+  if (!ds.length) { $('status').textContent = 'No lineups entered yet. Entered NFL lineups show up here with live FanDuel scoring.'; $('status').className = ''; return; }
   const date = showDate && ds.includes(showDate) ? showDate : ds[0];
   const dt = new Date(+date.slice(0, 4), +date.slice(5, 7) - 1, +date.slice(8, 10));
   $('title').textContent = dt.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }) + ' lineups';

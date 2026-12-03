@@ -212,16 +212,23 @@ body::before{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;bac
 .eyebrow::before{content:"";width:16px;height:16px;flex:none;background:currentColor;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M8 21V3l9 4-9 4'/%3E%3Cellipse cx='8' cy='21' rx='5' ry='1.5'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M8 21V3l9 4-9 4'/%3E%3Cellipse cx='8' cy='21' rx='5' ry='1.5'/%3E%3C/svg%3E") center/contain no-repeat}
 @media (prefers-color-scheme:light){body::before{opacity:0.09}.wrap>header::after{opacity:.12}}
 .slip{background:linear-gradient(180deg,var(--surface2),var(--surface)),repeating-linear-gradient(0deg,transparent 0 22px,color-mix(in srgb,var(--fg) 4%,transparent) 22px 23px)}
+.find{display:flex;flex-direction:column;gap:6px;margin-top:12px}
+.find input{font:inherit;font-size:16px;width:100%;box-sizing:border-box;min-height:44px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:var(--surface);color:var(--fg)}
+.find input:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.find small{color:var(--muted);font-size:14px}
+.find small:empty{display:none}
+.roster li.hit{background:var(--chip);border-radius:8px;box-shadow:inset 3px 0 0 var(--accent)}
 </style>
 </head>
 <body>
 <div class="wrap">
   <header>
-    <nav class="switch" aria-label="Sport"><a href="index.html">DFS home</a><a href="stackline.html">StackLine (NFL)</a><a href="golf.html" aria-current="page">Golf</a><a href="https://23aatrain.github.io/atrains-games/">Games</a></nav>
+    <nav class="switch" aria-label="Sport"><a href="index.html">DFS home</a><a href="stackline.html">NFL</a><a href="golf.html" aria-current="page">Golf</a><a href="https://23aatrain.github.io/atrains-games/">Games</a></nav>
     <span class="eyebrow"><span class="dot" id="dot"></span><span id="eyebrowText">Fairway · FanDuel PGA · live</span></span>
     <h1 id="title">Lineups</h1>
     <div class="meta" id="meta"></div>
     <div class="dates" id="dates" role="group" aria-label="Tournament week"></div>
+    <div class="find"><input id="q" type="search" placeholder="Search a player to see his lineups" aria-label="Search lineups by golfer" autocomplete="off" enterkeyhint="search"><small id="qn" aria-live="polite"></small></div>
     <p id="status">Loading…</p>
   </header>
   <div class="slips" id="slips"></div>
@@ -278,7 +285,7 @@ async function loadCSV(url) {
 // ---- Feed: entered lineups (one row per golfer) ----
 const PUB = "https://docs.google.com/spreadsheets/d/e/2PACX-1vRFDjXnJ_DHrTGWyx9-s4oyjqhQHyQ2ZCoBw_Iwkm2ZP2RylC5r2nt_t9eIWGHy7rTfx0FFplBZOcb2/pub";
 const LINEUPS_URL = PUB + "?gid=3001&single=true&output=csv";
-let rows = null, feedErr = false, showDate = null, lbFilter = 'all', lbAll = false;
+let rows = null, feedErr = false, showDate = null, lbFilter = 'all', lbAll = false, query = '';
 const openSet = new Set();
 async function loadLineups() {
   try { const recs = window.TEST_FEED ? (() => { const r = parseCSV(window.TEST_FEED); const hd = r.shift(); return r.map(x => Object.fromEntries(hd.map((k, i) => [k, (x[i] || '').trim()]))); })() : await loadCSV(LINEUPS_URL);
@@ -429,7 +436,16 @@ function render() {
   if (PGA.err) { $('status').textContent = "Couldn't reach ESPN just now" + (PGA.last ? '; showing ' + tET(PGA.last) : '') + '. Retrying.'; $('status').className = 'warn'; }
   else { const on = PGA.field.filter(isLive).length; $('status').textContent = (PGA.final ? 'Tournament final' : on ? on + ' golfers on the course' : rd ? 'Between rounds' : 'Waiting for the first tee time') + (PGA.cutDone && PGA.cutLine != null ? ' · cut ' + par(PGA.cutLine) : PGA.projCut != null ? ' · proj. cut ' + par(PGA.projCut) : '') + (PGA.last ? ' · updated ' + tET(PGA.last) : ''); $('status').className = ''; }
 
+  // Player search: show only lineups with a matching golfer, and say how many lineups each match is in.
+  const hitOf = x => query && norm(x.name).includes(query);
+  const qn = $('qn'); qn.textContent = '';
+  if (query) {
+    const by = new Map();
+    Ls.forEach(L => L.gs.filter(hitOf).forEach(x => { const o = by.get(x.name) || { name: x.name, n: 0 }; o.n++; by.set(x.name, o); }));
+    qn.textContent = by.size ? [...by.values()].sort((a, b) => b.n - a.n).map(o => o.name + ': ' + o.n + ' of ' + Ls.length + ' lineups').join(' · ') : 'No lineups this week have a golfer matching that name.';
+  }
   Ls.forEach((L, i) => {
+    if (query && !L.gs.some(hitOf)) return;
     const a = h('article', 'slip lu' + (L.live ? ' live' : '')); a.dataset.key = L.key;
     const gm = h('div', 'game');
     gm.append(h('span', null, L.contest), h('span', 'clock' + (L.live ? ' live' : ''), L.live ? L.live + ' on the course' : L.pre ? L.pre + ' yet to tee off' : PGA.final ? 'Final' : 'Between days'));
@@ -444,7 +460,7 @@ function render() {
     const fill = h('i'); fill.style.width = Math.min(100, L.total / max * 100) + '%'; const mark = h('u'); mark.style.left = Math.min(100, L.pred / max * 100) + '%'; m.append(fill, mark); tr.append(m);
     const ul = h('ul', 'roster');
     [...L.gs].sort((x, y) => y.salary - x.salary).forEach(x => {
-      const li = h('li', (x.state === 'in' ? 'on' : '') + (x.id === L.dropId ? ' drop' : ''));
+      const li = h('li', (x.state === 'in' ? 'on' : '') + (x.id === L.dropId ? ' drop' : '') + (hitOf(x) ? ' hit' : ''));
       li.append(h('span', 'slot pos' + (x.state === 'mc' ? ' mc' : ''), posTxt(x.g)));
       const who = h('span', 'who'), url = espnPlayer(x.g);
       if (url) { const an = h('a', null, x.name); an.href = url; an.target = '_blank'; an.rel = 'noopener'; an.title = 'Live scorecard on ESPN'; const b = h('b'); b.append(an); who.append(b); } else who.append(h('b', null, x.name));
@@ -458,7 +474,8 @@ function render() {
     });
     const det = h('details', 'whymore');
     if (openSet.has(L.key) || i === 0) det.open = !openSet.has('x' + L.key);
-    det.addEventListener('toggle', () => { if (det.open) { openSet.add(L.key); openSet.delete('x' + L.key); } else { openSet.delete(L.key); openSet.add('x' + L.key); } });
+    if (query) det.open = true;
+    det.addEventListener('toggle', () => { if (query) return; if (det.open) { openSet.add(L.key); openSet.delete('x' + L.key); } else { openSet.delete(L.key); openSet.add('x' + L.key); } });
     det.append(h('summary', null, 'Golfers (' + L.gs.length + ')'), ul);
     a.append(gm, hd, pr, tr, det); box.append(a);
   });
@@ -527,6 +544,7 @@ async function tick() {
   render();
 }
 async function start() {
+  $('q').addEventListener('input', e => { query = norm(e.target.value); render(); });
   await loadLineups(); render(); await tick();
   setInterval(tick, 60000);
   setInterval(async () => { await loadLineups(); render(); }, 300000);
