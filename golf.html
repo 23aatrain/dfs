@@ -337,12 +337,13 @@ async function loadPGA(date) {
   const started = PGA.field.filter(g => g.holes > 0), done36 = started.filter(g => g.h12 >= 36);
   const weekend = started.some(g => g.rounds.some(r => r.n >= 3));
   PGA.cutDone = weekend || (started.length > 0 && done36.length >= started.length * .95);
+  PGA.noCut = PGA.field.length > 0 && PGA.field.length <= CUT_SIZE; // small invitationals (e.g. Hero World Challenge, 20 players) have no cut
   PGA.cutLine = null;
-  if (PGA.cutDone && done36.length) { const s = done36.map(g => g.p12).sort((a, b) => a - b); PGA.cutLine = s[Math.min(CUT_SIZE, s.length) - 1]; }
+  if (!PGA.noCut && PGA.cutDone && done36.length) { const s = done36.map(g => g.p12).sort((a, b) => a - b); PGA.cutLine = s[Math.min(CUT_SIZE, s.length) - 1]; }
   PGA.field.forEach(g => g.mc = PGA.cutLine != null && g.h12 >= 36 && g.p12 > PGA.cutLine);
   // Projected cut (rounds 1-2): the 36-hole score of the 65th golfer if everyone finished where they stand now.
   PGA.projCut = null;
-  if (!PGA.cutDone && started.length) { const s = started.map(g => g.p12).sort((a, b) => a - b); PGA.projCut = s[Math.min(CUT_SIZE, s.length) - 1]; }
+  if (!PGA.noCut && !PGA.cutDone && started.length) { const s = started.map(g => g.p12).sort((a, b) => a - b); PGA.projCut = s[Math.min(CUT_SIZE, s.length) - 1]; }
   PGA.field.forEach(g => g.projMC = PGA.projCut != null && g.holes > 0 && g.p12 > PGA.projCut);
   const live = PGA.field.filter(g => g.holes > 0 && !g.mc).sort((a, b) => a.toPar - b.toPar);
   for (let i = 0; i < live.length;) { let j = i; while (j < live.length && live[j].toPar === live[i].toPar) j++; for (let k = i; k < j; k++) { live[k].pos = i + 1; live[k].tied = j - i > 1; } i = j; }
@@ -365,7 +366,7 @@ const espnPlayer = g => g && g.id ? 'https://www.espn.com/golf/player/_/id/' + g
 
 function scoreGolferLine(x) {
   const g = PGA.field.length ? findGolfer(x.name) : null;
-  const cut = Number.isFinite(x.cut) ? Math.min(1, Math.max(0, x.cut)) : .6, exp = 36 + 36 * cut, rate = Number.isFinite(x.proj) ? x.proj / exp : 0;
+  const cut = PGA.noCut ? 1 : Number.isFinite(x.cut) ? Math.min(1, Math.max(0, x.cut)) : .6, exp = 36 + 36 * cut, rate = Number.isFinite(x.proj) ? x.proj / exp : 0;
   let pts = 0, rem = exp, fin = 0, state = 'pre';
   if (g && g.holes > 0) {
     pts = g.pts; state = isLive(g) ? 'in' : 'done';
@@ -418,7 +419,8 @@ function render() {
   tile(String(Ls.length), 'Entries · ' + money(fees));
   tile(Ls.length ? f1(Math.max(...Ls.map(L => L.total))) : '–', 'Best so far');
   tile(Ls.length ? f1(Math.max(...Ls.map(L => L.pred))) : '–', 'Best projected');
-  if (PGA.cutDone && PGA.cutLine != null) tile(par(PGA.cutLine), 'Cut line');
+  if (PGA.noCut) tile('None', 'Cut · ' + PGA.field.length + '-man field');
+  else if (PGA.cutDone && PGA.cutLine != null) tile(par(PGA.cutLine), 'Cut line');
   else if (PGA.projCut != null) tile(par(PGA.projCut), 'Projected cut');
   else if (PGA.field.length) tile('–', 'Projected cut');
   const anyLive = Ls.some(L => L.live) || PGA.field.some(isLive);
