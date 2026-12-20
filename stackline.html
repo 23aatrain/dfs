@@ -381,6 +381,7 @@ function dstLine(D) { return D ? D.pa + ' pts allowed · ' + D.sacks + ' sk · '
 // ---- StackLine live: Aidan's entered FanDuel NFL lineups, scored live from ESPN box scores ----
 const PUB = "https://docs.google.com/spreadsheets/d/e/2PACX-1vRFDjXnJ_DHrTGWyx9-s4oyjqhQHyQ2ZCoBw_Iwkm2ZP2RylC5r2nt_t9eIWGHy7rTfx0FFplBZOcb2/pub";
 const LINEUPS_URL = PUB + "?gid=2001&single=true&output=csv";
+const REPO_FEED = "lineups/nfl/feed.csv";
 const SLOT_ORDER = ['MVP', 'QB', 'RB', 'WR', 'TE', 'FLEX', 'K', 'D', 'DEF', 'DST'];
 
 let rows = null, feedErr = false, showDate = null, query = '';
@@ -389,7 +390,11 @@ const openSet = new Set();
 async function loadLineups() {
   try {
     const recs = window.TEST_FEED ? (() => { const r = parseCSV(window.TEST_FEED); const hd = r.shift(); return r.map(x => Object.fromEntries(hd.map((k, i) => [k, (x[i] || '').trim()]))); })() : await loadCSV(LINEUPS_URL);
-    rows = recs.filter(r => r.date && r.player); feedErr = false;
+    // Also read the repo's own lineup feed (lineups/nfl/feed.csv, same columns). A slate date found there replaces that date's Sheet rows.
+    let extra = [];
+    if (!window.TEST_FEED) { try { extra = (await loadCSV(REPO_FEED)).filter(r => r.date && r.player); } catch (e) {} }
+    const repoDates = new Set(extra.map(r => r.date));
+    rows = recs.filter(r => r.date && r.player && !repoDates.has(r.date)).concat(extra); feedErr = false;
   } catch (e) { feedErr = true; }
 }
 // The newest slate date in the feed (or one picked from the date chips).
